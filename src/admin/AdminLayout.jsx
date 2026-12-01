@@ -41,6 +41,7 @@ export default function AdminLayout() {
           {complet && <NavLink to="/kisakoshi">Kisakoshi</NavLink>}
           {complet && <NavLink to="/recuperation">Récupération</NavLink>}
           {complet && <NavLink to="/notifications">Notifications</NavLink>}
+          <NavLink to="/tona-ia">Tona IA</NavLink>
           <NavLink to="/livraisons">{complet ? "Livraisons" : "Mes livraisons"}</NavLink>
           <NavLink to="/presence">{complet ? "Présence" : "Présence et historique"}</NavLink>
         </nav>
