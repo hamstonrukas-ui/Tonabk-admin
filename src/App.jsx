@@ -14,6 +14,7 @@ import AdminPresence from "./admin/AdminPresence";
 import AdminRecuperationBoutique from "./admin/AdminRecuperationBoutique";
 import AdminClassement from "./admin/AdminClassement";
 import AdminLivraisons from "./admin/AdminLivraisons";
+import AdminNotifications from "./admin/AdminNotifications";
 import AdminMissions from "./admin/AdminMissions";
 import AdminNouveautes from "./admin/AdminNouveautes";
 import AdminLiens from "./admin/AdminLiens";
@@ -72,6 +73,7 @@ export default function App() {
           <Route path="statistiques" element={<SeulementAdmin><AdminAnalytics /></SeulementAdmin>} />
           <Route path="mes-missions" element={<AdminMesMissions />} />
           <Route path="livraisons" element={<AdminLivraisons />} />
+          <Route path="notifications" element={<SeulementAdmin><AdminNotifications /></SeulementAdmin>} />
           <Route path="recuperation" element={<SeulementAdmin><AdminRecuperationBoutique /></SeulementAdmin>} />
         </Route>
       </Routes>
