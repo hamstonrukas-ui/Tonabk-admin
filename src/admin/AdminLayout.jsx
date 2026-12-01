@@ -40,6 +40,7 @@ export default function AdminLayout() {
           <NavLink to="/guide-vocal">Guide vocal</NavLink>
           {complet && <NavLink to="/kisakoshi">Kisakoshi</NavLink>}
           {complet && <NavLink to="/recuperation">Récupération</NavLink>}
+          {complet && <NavLink to="/notifications">Notifications</NavLink>}
           <NavLink to="/livraisons">{complet ? "Livraisons" : "Mes livraisons"}</NavLink>
           <NavLink to="/presence">{complet ? "Présence" : "Présence et historique"}</NavLink>
         </nav>
