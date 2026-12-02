@@ -41,6 +41,19 @@ export default function AdminReserve() {
   const [bilan, setBilan] = useState({ avant: 0, apres: 0, ok: 0 });
   const [msgAjout, setMsgAjout] = useState("");
   const entree = useRef(null);
+  // Réglages communs à toutes les photos du lot
+  const [destination, setDestination] = useState("boutique"); // "boutique" = visible dans l'app tout de suite ; "reserve" = tri plus tard
+  const [boutiqueAjout, setBoutiqueAjout] = useState("");
+  const [rechAjout, setRechAjout] = useState("");
+  const [nomCommun, setNomCommun] = useState("");
+  const [descCommune, setDescCommune] = useState("");
+  const [prixGros, setPrixGros] = useState("");
+  const [qteGros, setQteGros] = useState("");
+  const [stockAlea, setStockAlea] = useState(true);
+  const [stockMin, setStockMin] = useState("3");
+  const [stockMax, setStockMax] = useState("20");
+  const [typeArt, setTypeArt] = useState("autre");
+  const [taillesAjout, setTaillesAjout] = useState(false);
 
   function choisir(e) {
     const nouveaux = [...e.target.files].filter((f) => f.type.startsWith("image/"));
@@ -62,11 +75,20 @@ export default function AdminReserve() {
     const aEnvoyer = fichiers.filter((f) => f.etat !== "ok");
     if (!aEnvoyer.length) return;
     if (aEnvoyer.some((f) => !(Number(f.prix) > 0))) return setMsgAjout("Chaque photo doit avoir un prix (nombre supérieur à 0).");
+    const direct = destination === "boutique";
+    if (direct && !boutiqueAjout) return setMsgAjout("Choisissez la boutique, ou passez en « Mettre dans la réserve ».");
+    if (direct && !nomCommun.trim()) return setMsgAjout("Écrivez le nom des articles (ex. « Montre »), ou passez en « Mettre dans la réserve » pour laisser l'IA les nommer.");
+    const mn = Math.max(0, parseInt(stockMin, 10) || 0), mx = Math.max(0, parseInt(stockMax, 10) || 0);
+    if (stockAlea && mx < Math.max(1, mn)) return setMsgAjout("Stock aléatoire : le maximum doit être supérieur ou égal au minimum.");
     setMsgAjout(""); setEnvoiEnCours(true);
     setBilan((b) => ({ ...b }));
     const format = webpDisponible() ? "webp" : "jpg";
+    const tirer = () => (stockAlea ? mn + Math.floor(Math.random() * (mx - mn + 1)) : undefined);
     try {
-      const prep = await api("/preparer", { method: "POST", body: JSON.stringify({ lignes: aEnvoyer.map((f) => ({ prix: Number(f.prix), devise, format })) }) });
+      const prep = await api("/preparer", { method: "POST", body: JSON.stringify({ lignes: aEnvoyer.map((f) => ({
+        prix: Number(f.prix), devise, format, nom: nomCommun, description: descCommune, type_article: typeArt,
+        prix_gros: Number(prixGros) > 0 ? Number(prixGros) : undefined, quantite_min_gros: Number(prixGros) > 0 ? qteGros : undefined, stock: tirer(),
+      })) }) });
       const reussis = [], poids = {};
       let suivant = 0;
       const travailleur = async () => {
@@ -98,7 +120,12 @@ export default function AdminReserve() {
       };
       await Promise.all([travailleur(), travailleur(), travailleur()]);
       if (reussis.length) await api("/finaliser", { method: "POST", body: JSON.stringify({ ids: reussis, poids }) });
-      setMsgAjout(`${reussis.length} article(s) ajouté(s) à la réserve.${reussis.length < aEnvoyer.length ? " Certains ont échoué : cliquez sur Envoyer pour réessayer." : ""}`);
+      let texte = `${reussis.length} article(s) ajouté(s) à la réserve.`;
+      if (direct && reussis.length) {
+        const d = await api("/assigner", { method: "POST", body: JSON.stringify({ ids: reussis, boutique_id: boutiqueAjout, tailles: taillesAjout ? tailles : undefined }) });
+        texte = `${d.envoyes} article(s) publié(s) dans « ${d.boutique} » : ils sont visibles dans l'application.${d.ignores.length ? ` ${d.ignores.length} resté(s) dans la réserve.` : ""}`;
+      }
+      setMsgAjout(`${texte}${reussis.length < aEnvoyer.length ? " Certaines photos ont échoué : cliquez sur Envoyer pour réessayer." : ""}`);
     } catch (e) { setMsgAjout(e.message); }
     setEnvoiEnCours(false);
   }
@@ -187,6 +214,16 @@ export default function AdminReserve() {
     setOccupe("");
   }
 
+  const [lot, setLot] = useState({ nom: "", description: "", prix: "", prix_gros: "", quantite_min_gros: "", type_article: "" });
+  async function appliquerLot() {
+    if (!choisis.length) return setMessage("Cochez d'abord les articles.");
+    const champs = Object.fromEntries(Object.entries(lot).filter(([, v]) => String(v).trim() !== ""));
+    if (!Object.keys(champs).length) return setMessage("Remplissez au moins un champ à appliquer.");
+    setOccupe("lot");
+    try { await api("/lot", { method: "POST", body: JSON.stringify({ ids: choisis.map((a) => a.id), champs }) }); setMessage(`Appliqué à ${choisis.length} article(s).`); await charger(); } catch (e) { setMessage(e.message); }
+    setOccupe("");
+  }
+
   async function supprimer() {
     if (!choisis.length) return;
     if (!window.confirm(`Supprimer ${choisis.length} article(s) de la réserve ? Les photos seront effacées.`)) return;
@@ -231,13 +268,47 @@ export default function AdminReserve() {
             <button onClick={appliquerPrix} style={bouton(!!prixDefaut, false)}>Appliquer à toutes</button>
           </div>
 
+          <div style={{ background: "#fff", border: "1px solid #eee", borderRadius: 10, padding: 12, marginBottom: 12, display: "flex", flexDirection: "column", gap: 8 }}>
+            <strong style={{ fontSize: 13 }}>Réglages communs à toutes les photos de ce lot</strong>
+            <div style={{ display: "flex", gap: 14, flexWrap: "wrap", fontSize: 13 }}>
+              <label><input type="radio" checked={destination === "boutique"} onChange={() => setDestination("boutique")} /> Publier directement dans une boutique</label>
+              <label><input type="radio" checked={destination === "reserve"} onChange={() => setDestination("reserve")} /> Mettre dans la réserve (tri plus tard, nom et description par l'IA)</label>
+            </div>
+            {destination === "boutique" && (
+              <>
+                <input value={rechAjout} onChange={(e) => setRechAjout(e.target.value)} placeholder="Chercher une boutique…" style={champ} />
+                <select value={boutiqueAjout} onChange={(e) => setBoutiqueAjout(e.target.value)} style={champ}>
+                  <option value="">— Choisir la boutique —</option>
+                  {boutiques.filter((b) => !rechAjout || b.nom.toLowerCase().includes(rechAjout.toLowerCase())).slice(0, 200).map((b) => <option key={b.id} value={b.id}>{b.nom}{b.quartier ? ` · ${b.quartier}` : ""}</option>)}
+                </select>
+              </>
+            )}
+            <input value={nomCommun} onChange={(e) => setNomCommun(e.target.value)} maxLength={120} placeholder={destination === "boutique" ? "Nom de tous les articles (ex. Montre pour homme)" : "Nom (facultatif : l'IA le proposera plus tard)"} style={champ} />
+            <textarea value={descCommune} onChange={(e) => setDescCommune(e.target.value)} maxLength={900} rows={3} placeholder={destination === "boutique" ? "Description commune (facultatif)" : "Description (facultatif : l'IA l'écrira plus tard)"} style={{ ...champ, resize: "vertical" }} />
+            <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
+              <label style={{ fontSize: 12 }}>Prix de gros<input value={prixGros} onChange={(e) => setPrixGros(e.target.value)} inputMode="decimal" placeholder="ex. 12" style={{ ...champ, width: 90 }} /></label>
+              <label style={{ fontSize: 12 }}>à partir de (pièces)<input value={qteGros} onChange={(e) => setQteGros(e.target.value)} inputMode="numeric" placeholder="ex. 5" style={{ ...champ, width: 90 }} /></label>
+              <label style={{ fontSize: 12 }}>Type d'article
+                <select value={typeArt} onChange={(e) => setTypeArt(e.target.value)} style={{ ...champ, width: 150 }}><option value="autre">Autre (sans taille)</option><option value="habit">Habit</option><option value="pantalon">Pantalon</option><option value="soulier">Soulier</option></select>
+              </label>
+            </div>
+            <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center", fontSize: 13 }}>
+              <label><input type="checkbox" checked={stockAlea} onChange={(e) => setStockAlea(e.target.checked)} /> Stock aléatoire de</label>
+              <input value={stockMin} onChange={(e) => setStockMin(e.target.value)} inputMode="numeric" disabled={!stockAlea} style={{ ...champ, width: 60 }} />
+              <span>à</span>
+              <input value={stockMax} onChange={(e) => setStockMax(e.target.value)} inputMode="numeric" disabled={!stockAlea} style={{ ...champ, width: 60 }} />
+            </div>
+            {typeArt !== "autre" && <label style={{ fontSize: 12 }}><input type="checkbox" checked={taillesAjout} onChange={(e) => setTaillesAjout(e.target.checked)} /> Ajouter les {typeArt === "soulier" ? "pointures" : "tailles"} dans la description</label>}
+            {typeArt !== "autre" && taillesAjout && <TaillesIA tailles={tailles} onTailles={(t) => { setTailles(t); sauverTailles(t); }} commentaire="" onCommentaire={() => {}} desactive={envoiEnCours} />}
+          </div>
+
           {msgAjout && <p style={{ color: msgAjout.includes("échou") || msgAjout.includes("Maximum") || msgAjout.includes("prix") ? "#B00" : "#080", fontSize: 13 }}>{msgAjout}</p>}
           {bilan.ok > 0 && <p style={{ fontSize: 12, color: "#555" }}>Compression : {ko(bilan.avant)} → {ko(bilan.apres)} pour {bilan.ok} photo(s) (−{Math.round(100 - (bilan.apres / bilan.avant) * 100)} %).</p>}
 
           {fichiers.length > 0 && (
             <>
               <div style={{ display: "flex", gap: 8, margin: "8px 0" }}>
-                <button onClick={envoyer} disabled={envoiEnCours || !nbAttente} style={bouton(!envoiEnCours && !!nbAttente)}>{envoiEnCours ? "Envoi en cours…" : `Compresser et envoyer (${nbAttente})`}</button>
+                <button onClick={envoyer} disabled={envoiEnCours || !nbAttente} style={bouton(!envoiEnCours && !!nbAttente)}>{envoiEnCours ? "Envoi en cours…" : destination === "boutique" ? `Compresser et publier (${nbAttente})` : `Compresser et mettre en réserve (${nbAttente})`}</button>
                 {fichiers.some((f) => f.etat === "ok") && <button onClick={viderEnvoyes} style={bouton(true, false)}>Retirer les photos déjà envoyées</button>}
               </div>
               <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(150px, 1fr))", gap: 8 }}>
@@ -286,6 +357,20 @@ export default function AdminReserve() {
                 <input value={max} onChange={(e) => setMax(e.target.value)} inputMode="numeric" style={{ ...champ, width: 60 }} />
                 <button onClick={stockAleatoire} disabled={!!occupe} style={bouton(!occupe, false)}>Appliquer {choisis.length ? "aux cochés" : "à tous les visibles"}</button>
               </div>
+              <details style={{ background: "#FAFAFA", borderRadius: 8, padding: 8 }}>
+                <summary style={{ fontSize: 13, fontWeight: 600, cursor: "pointer" }}>Même valeur pour tous les articles cochés (nom, description, prix, gros, type)</summary>
+                <div style={{ display: "flex", flexDirection: "column", gap: 6, marginTop: 8 }}>
+                  <input value={lot.nom} onChange={(e) => setLot({ ...lot, nom: e.target.value })} placeholder="Nom" style={champ} />
+                  <textarea value={lot.description} onChange={(e) => setLot({ ...lot, description: e.target.value })} rows={2} placeholder="Description" style={{ ...champ, resize: "vertical" }} />
+                  <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+                    <input value={lot.prix} onChange={(e) => setLot({ ...lot, prix: e.target.value })} inputMode="decimal" placeholder="Prix" style={{ ...champ, width: 90 }} />
+                    <input value={lot.prix_gros} onChange={(e) => setLot({ ...lot, prix_gros: e.target.value })} inputMode="decimal" placeholder="Prix gros" style={{ ...champ, width: 90 }} />
+                    <input value={lot.quantite_min_gros} onChange={(e) => setLot({ ...lot, quantite_min_gros: e.target.value })} inputMode="numeric" placeholder="Dès (pièces)" style={{ ...champ, width: 100 }} />
+                    <select value={lot.type_article} onChange={(e) => setLot({ ...lot, type_article: e.target.value })} style={{ ...champ, width: 130 }}><option value="">Type : inchangé</option><option value="autre">Autre</option><option value="habit">Habit</option><option value="pantalon">Pantalon</option><option value="soulier">Soulier</option></select>
+                  </div>
+                  <button onClick={appliquerLot} disabled={!!occupe || !choisis.length} style={bouton(!occupe && !!choisis.length, false)}>Appliquer aux {choisis.length} cochés</button>
+                </div>
+              </details>
               <div style={{ borderTop: "1px solid #eee", paddingTop: 10, display: "flex", flexDirection: "column", gap: 8 }}>
                 <strong style={{ fontSize: 13 }}>Envoyer les articles cochés dans une boutique</strong>
                 <input value={rechBoutique} onChange={(e) => setRechBoutique(e.target.value)} placeholder="Chercher une boutique…" style={champ} />
@@ -321,6 +406,10 @@ export default function AdminReserve() {
                     <div style={{ display: "flex", gap: 4 }}>
                       <input value={a.prix ?? ""} onChange={(e) => maj(a.id, { prix: e.target.value })} onBlur={(e) => sauver(a.id, { prix: e.target.value })} inputMode="decimal" style={champ} placeholder="Prix" />
                       <input value={a.stock ?? ""} onChange={(e) => maj(a.id, { stock: e.target.value })} onBlur={(e) => sauver(a.id, { stock: e.target.value })} inputMode="numeric" style={champ} placeholder="Stock" />
+                    </div>
+                    <div style={{ display: "flex", gap: 4 }}>
+                      <input value={a.prix_gros ?? ""} onChange={(e) => maj(a.id, { prix_gros: e.target.value })} onBlur={(e) => sauver(a.id, { prix_gros: e.target.value })} inputMode="decimal" style={champ} placeholder="Prix gros" />
+                      <input value={a.quantite_min_gros ?? ""} onChange={(e) => maj(a.id, { quantite_min_gros: e.target.value })} onBlur={(e) => sauver(a.id, { quantite_min_gros: e.target.value })} inputMode="numeric" style={champ} placeholder="Dès (pcs)" />
                     </div>
                     <textarea value={a.description || ""} onChange={(e) => maj(a.id, { description: e.target.value })} onBlur={(e) => sauver(a.id, { description: e.target.value })} rows={3} placeholder="Description (ou laisser l'IA)" style={{ ...champ, resize: "vertical" }} />
                     <span style={{ fontSize: 10, color: "#999" }}>{a.devise}{a.poids_ko ? ` · ${a.poids_ko} Ko` : ""}{a.type_article ? ` · ${a.type_article}` : ""}</span>
