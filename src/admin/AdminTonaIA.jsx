@@ -8,7 +8,7 @@ async function authHeaders() {
   return { "Content-Type": "application/json", Authorization: `Bearer ${session?.access_token}` };
 }
 
-const TYPES = { prix: "Prix", activite: "Activité rentable", procedure: "Procédure", conseil: "Conseil", tonabk: "TonaBk (app et entreprise)" };
+const TYPES = { prix: "Prix", activite: "Activité rentable", procedure: "Procédure", conseil: "Conseil", tonabk: "TonaBk (app et entreprise)", lieu: "Lieu / géographie de Bukavu" };
 const aujourdhui = () => new Date(Date.now() + 2 * 3600e3).toISOString().slice(0, 10);
 const VIDE = { type: "prix", titre: "", categorie: "", contenu: "", source: "", date_releve: aujourdhui() };
 const champ = { width: "100%", boxSizing: "border-box", padding: 10, border: "1px solid #ddd", borderRadius: 8, fontSize: 14, marginBottom: 10 };
@@ -98,7 +98,7 @@ export default function AdminTonaIA() {
             </div>
             <input placeholder="Sujet (ex. Sac de ciment 50 kg, Vente de crédit téléphonique…)" value={form.titre} onChange={f("titre")} maxLength={120} style={champ} required />
             <input placeholder="Catégorie (ex. Construction, Alimentation, Services…)" value={form.categorie} onChange={f("categorie")} maxLength={60} style={champ} />
-            <textarea placeholder={form.type === "prix" ? "Ex. 28 à 32 USD selon le fournisseur. Plus cher en saison des pluies." : form.type === "activite" ? "Capital nécessaire, marge, clients, risques, où acheter…" : form.type === "procedure" ? "Étapes, services concernés, coûts, délais, documents…" : form.type === "tonabk" ? "Fait sur TonaBk : tarif, commission, règle, nouveauté, réponse à une question fréquente…" : "Conseil pratique"} value={form.contenu} onChange={f("contenu")} rows={5} maxLength={2000} style={{ ...champ, fontFamily: "inherit" }} required />
+            <textarea placeholder={form.type === "prix" ? "Ex. 28 à 32 USD selon le fournisseur. Plus cher en saison des pluies." : form.type === "activite" ? "Capital nécessaire, marge, clients, risques, où acheter…" : form.type === "procedure" ? "Étapes, services concernés, coûts, délais, documents…" : form.type === "lieu" ? "Commune, quartier, avenue, repère connu, ce qu'on y trouve, comment s'y rendre…" : form.type === "tonabk" ? "Fait sur TonaBk : tarif, commission, règle, nouveauté, réponse à une question fréquente…" : "Conseil pratique"} value={form.contenu} onChange={f("contenu")} rows={5} maxLength={2000} style={{ ...champ, fontFamily: "inherit" }} required />
             <input placeholder="Source (ex. Marché de Kadutu, grossiste X, mairie de Bukavu)" value={form.source} onChange={f("source")} maxLength={120} style={champ} />
             <div style={{ display: "flex", gap: 8 }}>
               <button type="submit" style={bouton("#F5720C")}>{edition ? "Enregistrer" : "Ajouter"}</button>
