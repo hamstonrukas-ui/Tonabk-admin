@@ -54,6 +54,30 @@ export default function AdminReserve() {
   const [stockMax, setStockMax] = useState("20");
   const [typeArt, setTypeArt] = useState("autre");
   const [taillesAjout, setTaillesAjout] = useState(false);
+  // Classement : catégorie -> sous-catégorie (type d'article de l'application)
+  const [categories, setCategories] = useState([]);
+  const [sousCats, setSousCats] = useState([]);
+  const [catAjout, setCatAjout] = useState("");
+  const [sousCatAjout, setSousCatAjout] = useState("");
+  useEffect(() => {
+    (async () => {
+      try {
+        const [c, sc] = await Promise.all([fetch(`${API_URL}/api/categories`), fetch(`${API_URL}/api/sous-categories`)]);
+        if (c.ok) setCategories(await c.json());
+        if (sc.ok) setSousCats(await sc.json());
+      } catch { /* classement facultatif */ }
+    })();
+  }, []);
+  // Liste à plat avec retrait selon la profondeur, pour une catégorie
+  const optionsSC = (categorieId) => {
+    const liste = sousCats.filter((x) => x.categorie_id === categorieId);
+    const enfants = (parent) => liste.filter((x) => (x.parent_id || null) === parent).sort((a, b) => (a.ordre ?? 0) - (b.ordre ?? 0));
+    const sortie = [];
+    const parcourir = (parent, niveau) => enfants(parent).forEach((x) => { sortie.push({ id: x.id, label: `${"— ".repeat(niveau)}${x.nom}` }); parcourir(x.id, niveau + 1); });
+    parcourir(null, 0);
+    return sortie;
+  };
+  const nomSC = (id) => sousCats.find((x) => x.id === id)?.nom;
 
   function choisir(e) {
     const nouveaux = [...e.target.files].filter((f) => f.type.startsWith("image/"));
@@ -88,7 +112,8 @@ export default function AdminReserve() {
       const prep = await api("/preparer", { method: "POST", body: JSON.stringify({ lignes: aEnvoyer.map((f) => ({
         prix: Number(f.prix), devise, format, nom: nomCommun, description: descCommune, type_article: typeArt,
         prix_gros: Number(prixGros) > 0 ? Number(prixGros) : undefined, quantite_min_gros: Number(prixGros) > 0 ? qteGros : undefined, stock: tirer(),
-      })) }) });
+        sous_categorie_id: sousCatAjout || undefined,
+      })), boutique_id: direct ? boutiqueAjout : undefined }) });
       const reussis = [], poids = {};
       let suivant = 0;
       const travailleur = async () => {
@@ -119,11 +144,10 @@ export default function AdminReserve() {
         }
       };
       await Promise.all([travailleur(), travailleur(), travailleur()]);
-      if (reussis.length) await api("/finaliser", { method: "POST", body: JSON.stringify({ ids: reussis, poids }) });
       let texte = `${reussis.length} article(s) ajouté(s) à la réserve.`;
-      if (direct && reussis.length) {
-        const d = await api("/assigner", { method: "POST", body: JSON.stringify({ ids: reussis, boutique_id: boutiqueAjout, tailles: taillesAjout ? tailles : undefined }) });
-        texte = `${d.envoyes} article(s) publié(s) dans « ${d.boutique} » : ils sont visibles dans l'application.${d.ignores.length ? ` ${d.ignores.length} resté(s) dans la réserve.` : ""}`;
+      if (reussis.length) {
+        const d = await api("/finaliser", { method: "POST", body: JSON.stringify({ ids: reussis, poids, tailles: direct && taillesAjout ? tailles : undefined }) });
+        if (direct) texte = `${d.publies} article(s) publié(s) directement dans « ${d.boutique || "la boutique"} » : ils sont visibles dans l'application.${d.ignores?.length ? ` ${d.ignores.length} resté(s) dans la réserve (à vérifier).` : ""}`;
       }
       setMsgAjout(`${texte}${reussis.length < aEnvoyer.length ? " Certaines photos ont échoué : cliquez sur Envoyer pour réessayer." : ""}`);
     } catch (e) { setMsgAjout(e.message); }
@@ -190,7 +214,7 @@ export default function AdminReserve() {
         const a = cibles[suivant++];
         let ok = false;
         for (let essai = 0; essai < 3 && !ok; essai++) {
-          try { const d = await api(`/${a.id}/analyser`, { method: "POST", body: JSON.stringify({ garder_nom: gardeNom }) }); maj(a.id, d); ok = true; }
+          try { const d = await api(`/${a.id}/analyser`, { method: "POST", body: JSON.stringify({ garder_nom: gardeNom, categorie_id: catLot || undefined }) }); maj(a.id, d); ok = true; }
           catch (e) { if (!e.reessayer) break; await pause(1500 * (essai + 1)); }
         }
         ok ? fait++ : echecs++;
@@ -214,7 +238,8 @@ export default function AdminReserve() {
     setOccupe("");
   }
 
-  const [lot, setLot] = useState({ nom: "", description: "", prix: "", prix_gros: "", quantite_min_gros: "", type_article: "" });
+  const [lot, setLot] = useState({ nom: "", description: "", prix: "", prix_gros: "", quantite_min_gros: "", type_article: "", sous_categorie_id: "" });
+  const [catLot, setCatLot] = useState("");
   async function appliquerLot() {
     if (!choisis.length) return setMessage("Cochez d'abord les articles.");
     const champs = Object.fromEntries(Object.entries(lot).filter(([, v]) => String(v).trim() !== ""));
@@ -283,12 +308,26 @@ export default function AdminReserve() {
                 </select>
               </>
             )}
+            <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+              <label style={{ fontSize: 12, flex: 1, minWidth: 150 }}>Catégorie
+                <select value={catAjout} onChange={(e) => { setCatAjout(e.target.value); setSousCatAjout(""); }} style={champ}>
+                  <option value="">— Choisir —</option>
+                  {categories.map((c) => <option key={c.id} value={c.id}>{c.nom}</option>)}
+                </select>
+              </label>
+              <label style={{ fontSize: 12, flex: 1, minWidth: 150 }}>Type / sous-catégorie
+                <select value={sousCatAjout} onChange={(e) => setSousCatAjout(e.target.value)} disabled={!catAjout} style={champ}>
+                  <option value="">{catAjout ? "— Choisir (ou laisser vide) —" : "Choisir d'abord la catégorie"}</option>
+                  {catAjout && optionsSC(catAjout).map((o) => <option key={o.id} value={o.id}>{o.label}</option>)}
+                </select>
+              </label>
+            </div>
             <input value={nomCommun} onChange={(e) => setNomCommun(e.target.value)} maxLength={120} placeholder={destination === "boutique" ? "Nom de tous les articles (ex. Montre pour homme)" : "Nom (facultatif : l'IA le proposera plus tard)"} style={champ} />
             <textarea value={descCommune} onChange={(e) => setDescCommune(e.target.value)} maxLength={900} rows={3} placeholder={destination === "boutique" ? "Description commune (facultatif)" : "Description (facultatif : l'IA l'écrira plus tard)"} style={{ ...champ, resize: "vertical" }} />
             <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
               <label style={{ fontSize: 12 }}>Prix de gros<input value={prixGros} onChange={(e) => setPrixGros(e.target.value)} inputMode="decimal" placeholder="ex. 12" style={{ ...champ, width: 90 }} /></label>
               <label style={{ fontSize: 12 }}>à partir de (pièces)<input value={qteGros} onChange={(e) => setQteGros(e.target.value)} inputMode="numeric" placeholder="ex. 5" style={{ ...champ, width: 90 }} /></label>
-              <label style={{ fontSize: 12 }}>Type d'article
+              <label style={{ fontSize: 12 }}>Famille de tailles
                 <select value={typeArt} onChange={(e) => setTypeArt(e.target.value)} style={{ ...champ, width: 150 }}><option value="autre">Autre (sans taille)</option><option value="habit">Habit</option><option value="pantalon">Pantalon</option><option value="soulier">Soulier</option></select>
               </label>
             </div>
@@ -349,6 +388,7 @@ export default function AdminReserve() {
               <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
                 <button onClick={occupe === "ia" ? () => { arret.current = true; } : redigerIA} disabled={!!occupe && occupe !== "ia"} style={bouton(!occupe || occupe === "ia")}>{occupe === "ia" ? "Arrêter l'IA" : "✨ Rédiger nom + description (IA)"}</button>
                 <label style={{ fontSize: 12 }}><input type="checkbox" checked={gardeNom} onChange={(e) => setGardeNom(e.target.checked)} /> Garder les noms que j'ai saisis</label>
+                <span style={{ fontSize: 11, color: "#888" }}>{catLot ? "L'IA classera aussi les articles dans la catégorie choisie dans « Même valeur pour tous »." : "Astuce : choisissez une catégorie dans « Même valeur pour tous » pour que l'IA classe aussi."}</span>
               </div>
               <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
                 <span style={{ fontSize: 12 }}>Stock aléatoire de</span>
@@ -367,6 +407,14 @@ export default function AdminReserve() {
                     <input value={lot.prix_gros} onChange={(e) => setLot({ ...lot, prix_gros: e.target.value })} inputMode="decimal" placeholder="Prix gros" style={{ ...champ, width: 90 }} />
                     <input value={lot.quantite_min_gros} onChange={(e) => setLot({ ...lot, quantite_min_gros: e.target.value })} inputMode="numeric" placeholder="Dès (pièces)" style={{ ...champ, width: 100 }} />
                     <select value={lot.type_article} onChange={(e) => setLot({ ...lot, type_article: e.target.value })} style={{ ...champ, width: 130 }}><option value="">Type : inchangé</option><option value="autre">Autre</option><option value="habit">Habit</option><option value="pantalon">Pantalon</option><option value="soulier">Soulier</option></select>
+                  </div>
+                  <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+                    <select value={catLot} onChange={(e) => { setCatLot(e.target.value); setLot({ ...lot, sous_categorie_id: "" }); }} style={{ ...champ, width: 180 }}>
+                      <option value="">Catégorie…</option>{categories.map((c) => <option key={c.id} value={c.id}>{c.nom}</option>)}
+                    </select>
+                    <select value={lot.sous_categorie_id} onChange={(e) => setLot({ ...lot, sous_categorie_id: e.target.value })} disabled={!catLot} style={{ ...champ, width: 220 }}>
+                      <option value="">Type / sous-catégorie…</option>{catLot && optionsSC(catLot).map((o) => <option key={o.id} value={o.id}>{o.label}</option>)}
+                    </select>
                   </div>
                   <button onClick={appliquerLot} disabled={!!occupe || !choisis.length} style={bouton(!occupe && !!choisis.length, false)}>Appliquer aux {choisis.length} cochés</button>
                 </div>
@@ -412,7 +460,7 @@ export default function AdminReserve() {
                       <input value={a.quantite_min_gros ?? ""} onChange={(e) => maj(a.id, { quantite_min_gros: e.target.value })} onBlur={(e) => sauver(a.id, { quantite_min_gros: e.target.value })} inputMode="numeric" style={champ} placeholder="Dès (pcs)" />
                     </div>
                     <textarea value={a.description || ""} onChange={(e) => maj(a.id, { description: e.target.value })} onBlur={(e) => sauver(a.id, { description: e.target.value })} rows={3} placeholder="Description (ou laisser l'IA)" style={{ ...champ, resize: "vertical" }} />
-                    <span style={{ fontSize: 10, color: "#999" }}>{a.devise}{a.poids_ko ? ` · ${a.poids_ko} Ko` : ""}{a.type_article ? ` · ${a.type_article}` : ""}</span>
+                    <span style={{ fontSize: 10, color: "#999" }}>{a.devise}{a.poids_ko ? ` · ${a.poids_ko} Ko` : ""}{a.sous_categorie_id ? ` · ${nomSC(a.sous_categorie_id) || "classé"}` : " · non classé"}</span>
                   </div>
                 )}
               </div>
