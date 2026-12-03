@@ -21,6 +21,11 @@ export default function AdminLivraisons() {
   const [enCours, setEnCours] = useState(null); // commande en cours d'assignation
   const [message, setMessage] = useState("");
   const [recherche, setRecherche] = useState("");
+  const [onglet, setOnglet] = useState("commandes"); // "commandes" | "demandes"
+  const [demandes, setDemandes] = useState([]);
+  const [resultatsRef, setResultatsRef] = useState([]);
+  const [ouverte, setOuverte] = useState(null); // demande dont on saisit les infos client
+  const [formClient, setFormClient] = useState({ client_nom: "", client_telephone: "", client_adresse: "" });
   const watchId = useRef(null);
   const dernierEnvoi = useRef(0);
   const livraisonsRef = useRef([]);
@@ -36,6 +41,8 @@ export default function AdminLivraisons() {
       else setErreur((await res.json().catch(() => ({}))).error || `Erreur ${res.status}`);
 
       if (complet) {
+        const resD = await fetch(`${API_URL}/api/livraisons/demandes`, { headers });
+        if (resD.ok) setDemandes(await resD.json());
         const resP = await fetch(`${API_URL}/api/personnel`, { headers });
         if (resP.ok) setPersonnel(await resP.json());
       }
@@ -112,6 +119,78 @@ export default function AdminLivraisons() {
   }, [livraisons]);
 
   const q = recherche.trim().toLowerCase();
+  const refSaisie = /^[0-9a-f]{8}$/.test(q) ? q : "";
+  useEffect(() => {
+    let annule = false;
+    if (!complet || !refSaisie) { setResultatsRef([]); return; }
+    (async () => {
+      try {
+        const res = await fetch(`${API_URL}/api/livraisons/ref/${refSaisie}`, { headers: await authHeaders() });
+        if (!annule) setResultatsRef(res.ok ? await res.json() : []);
+      } catch { if (!annule) setResultatsRef([]); }
+    })();
+    return () => { annule = true; };
+  }, [refSaisie, complet]);
+
+  const lancer = async (id) => {
+    setErreur(""); setMessage("");
+    try {
+      const res = await fetch(`${API_URL}/api/livraisons/${id}/lancer`, { method: "PUT", headers: await authHeaders(), body: JSON.stringify(formClient) });
+      if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || `Erreur ${res.status}`);
+      setOuverte(null); setFormClient({ client_nom: "", client_telephone: "", client_adresse: "" });
+      setMessage("Livraison lancée : elle apparaît dans l'onglet Commandes, vous pouvez assigner un livreur.");
+      setOnglet("commandes");
+      await charger();
+    } catch (e) { setErreur(e.message); }
+  };
+  const ignorer = async (id) => {
+    if (!window.confirm("Ignorer cette demande ? Elle sera marquée annulée.")) return;
+    await changerStatut(id, "annulee");
+  };
+  const demandesFiltrees = !q ? demandes : demandes.filter((d) =>
+    [d.ref, d.nom_produit, d.boutique?.nom, d.boutique?.telephone].some((v) => String(v || "").toLowerCase().includes(q)));
+
+  const fmtDate = (iso) => new Date(iso).toLocaleString("fr-FR", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" });
+  const carteDemande = (d, avecActions = true) => (
+    <div key={d.id} style={{ background: "#fff", borderRadius: 10, padding: 12, marginBottom: 12, border: "1px solid #F5D2B3" }}>
+      <div style={{ display: "flex", gap: 10 }}>
+        {d.photo && <img src={d.photo} alt="" loading="lazy" style={{ width: 64, height: 64, objectFit: "cover", borderRadius: 8 }} />}
+        <div style={{ flex: 1, minWidth: 0 }}>
+          <div style={{ display: "flex", justifyContent: "space-between", gap: 6 }}>
+            <strong>{d.nom_produit}</strong>
+            <span style={{ fontSize: 11, fontWeight: 700, color: d.statut === "brouillon" ? "#B26A00" : "#F5720C", whiteSpace: "nowrap" }}>{d.statut === "brouillon" ? "Demande WhatsApp" : LIBELLES[d.statut]}</span>
+          </div>
+          <p style={{ margin: "2px 0", fontSize: 12 }}>{fmt(d.prix, d.devise)} · Réf. <strong>{d.ref}</strong></p>
+          <p style={{ margin: "2px 0", fontSize: 11, color: "#999" }}>{fmtDate(d.created_at)}</p>
+        </div>
+      </div>
+      {d.boutique ? (
+        <p style={{ margin: "8px 0 0", fontSize: 12, color: "#444" }}>
+          🏪 <strong>{d.boutique.nom}</strong>{d.boutique.quartier ? ` · ${d.boutique.quartier}` : ""}{d.boutique.commune ? ` (${d.boutique.commune})` : ""}
+          {d.boutique.telephone && <> · <a href={`https://wa.me/${String(d.boutique.telephone).replace(/\D/g, "")}`} target="_blank" rel="noreferrer" style={{ color: "#F5720C" }}>{d.boutique.telephone}</a></>}
+        </p>
+      ) : <p style={{ margin: "8px 0 0", fontSize: 12, color: "#999" }}>Boutique non identifiée (article venu d'une offre ou supprimé).</p>}
+      {d.client_nom && <p style={{ margin: "4px 0 0", fontSize: 12, color: "#666" }}>👤 {d.client_nom} · 📞 {d.client_telephone} · 📍 {d.client_adresse}</p>}
+      {avecActions && d.statut === "brouillon" && (
+        ouverte === d.id ? (
+          <div style={{ marginTop: 10, display: "flex", flexDirection: "column", gap: 6 }}>
+            <input placeholder="Nom du client" value={formClient.client_nom} onChange={(e) => setFormClient({ ...formClient, client_nom: e.target.value })} style={{ padding: 8, border: "1px solid #ddd", borderRadius: 6 }} />
+            <input placeholder="Téléphone du client" value={formClient.client_telephone} onChange={(e) => setFormClient({ ...formClient, client_telephone: e.target.value })} style={{ padding: 8, border: "1px solid #ddd", borderRadius: 6 }} />
+            <input placeholder="Adresse de livraison" value={formClient.client_adresse} onChange={(e) => setFormClient({ ...formClient, client_adresse: e.target.value })} style={{ padding: 8, border: "1px solid #ddd", borderRadius: 6 }} />
+            <div style={{ display: "flex", gap: 8 }}>
+              <button onClick={() => lancer(d.id)} style={{ flex: 1, background: "#F5720C", color: "#fff", border: "none", borderRadius: 6, padding: "9px 0", fontWeight: 700 }}>Lancer la livraison</button>
+              <button onClick={() => setOuverte(null)} style={{ background: "none", border: "1px solid #ccc", borderRadius: 6, padding: "9px 12px" }}>Annuler</button>
+            </div>
+          </div>
+        ) : (
+          <div style={{ marginTop: 10, display: "flex", gap: 8 }}>
+            <button onClick={() => { setOuverte(d.id); setFormClient({ client_nom: "", client_telephone: "", client_adresse: "" }); }} style={{ flex: 1, background: "#F5720C", color: "#fff", border: "none", borderRadius: 6, padding: "9px 0", fontWeight: 700 }}>Le client a confirmé : lancer</button>
+            <button onClick={() => ignorer(d.id)} style={{ background: "none", border: "none", color: "red", fontSize: 12 }}>Ignorer</button>
+          </div>
+        )
+      )}
+    </div>
+  );
   const listeFiltree = !q ? livraisons : livraisons.filter((l) =>
     [String(l.id).slice(0, 8), l.nom_produit, l.client_nom, l.client_telephone, l.client_adresse]
       .some((v) => String(v || "").toLowerCase().includes(q))
@@ -135,15 +214,38 @@ export default function AdminLivraisons() {
         style={{ width: "100%", boxSizing: "border-box", padding: 10, marginBottom: 12, border: "1px solid #ddd", borderRadius: 8, fontSize: 14 }}
       />
 
-      {livraisons.length === 0 && !erreur && (
+      {complet && refSaisie && resultatsRef.length > 0 && (
+        <div style={{ marginBottom: 12 }}>
+          <p style={{ fontSize: 12, fontWeight: 700, color: "#B26A00", margin: "0 0 6px" }}>Résultat pour la référence {refSaisie} :</p>
+          {resultatsRef.map((d) => carteDemande(d))}
+        </div>
+      )}
+      {complet && refSaisie && resultatsRef.length === 0 && <p style={{ fontSize: 12, color: "#999" }}>Aucune commande trouvée pour la référence {refSaisie}.</p>}
+
+      {complet && (
+        <div style={{ display: "flex", gap: 8, marginBottom: 12 }}>
+          <button onClick={() => setOnglet("commandes")} style={{ flex: 1, padding: "9px 0", borderRadius: 6, fontWeight: 700, border: "1px solid #F5720C", background: onglet === "commandes" ? "#F5720C" : "#fff", color: onglet === "commandes" ? "#fff" : "#F5720C" }}>Commandes</button>
+          <button onClick={() => setOnglet("demandes")} style={{ flex: 1, padding: "9px 0", borderRadius: 6, fontWeight: 700, border: "1px solid #F5720C", background: onglet === "demandes" ? "#F5720C" : "#fff", color: onglet === "demandes" ? "#fff" : "#F5720C" }}>Demandes « Livre-moi » ({demandes.length})</button>
+        </div>
+      )}
+
+      {complet && onglet === "demandes" && (
+        <>
+          <p style={{ fontSize: 12, color: "#666" }}>Clients qui ont cliqué sur « Livre-moi » et écrit sur WhatsApp, mais dont la livraison n'est pas encore lancée. La référence du message WhatsApp se retrouve ici.</p>
+          {demandesFiltrees.length === 0 && <p style={{ color: "#999" }}>Aucune demande{q ? ` pour « ${recherche} »` : ""}.</p>}
+          {demandesFiltrees.map((d) => carteDemande(d))}
+        </>
+      )}
+
+      {(!complet || onglet === "commandes") && livraisons.length === 0 && !erreur && (
         <p style={{ color: "#999" }}>{complet ? "Aucune commande de livraison." : "Aucune livraison assignée pour l'instant."}</p>
       )}
 
-      {recherche.trim() && listeFiltree.length === 0 && livraisons.length > 0 && (
+      {(!complet || onglet === "commandes") && recherche.trim() && listeFiltree.length === 0 && livraisons.length > 0 && (
         <p style={{ color: "#999" }}>Aucune livraison ne correspond à « {recherche} ».</p>
       )}
 
-      {listeFiltree.map((l) => (
+      {(!complet || onglet === "commandes") && listeFiltree.map((l) => (
         <div key={l.id} style={{ background: "#fff", borderRadius: 10, padding: 14, marginBottom: 12 }}>
           <div style={{ display: "flex", justifyContent: "space-between" }}>
             <strong>{l.nom_produit}</strong>
