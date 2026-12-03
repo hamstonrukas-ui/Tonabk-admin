@@ -72,6 +72,11 @@ export default function AdminTonaIA() {
     window.scrollTo({ top: 0, behavior: "smooth" });
   }
 
+  const sansReponse = questions.filter((q) => !q.repondue && !q.traitee);
+  const [ouvertes, setOuvertes] = useState({});
+  const [rechQ, setRechQ] = useState("");
+  const jour = (n) => questions.filter((q) => Date.now() - new Date(q.created_at).getTime() < n * 86400e3).length;
+  const toutesFiltrees = questions.filter((q) => !rechQ || `${q.question} ${q.reponse || ""}`.toLowerCase().includes(rechQ.toLowerCase()));
   const liste = infos.filter((i) => !filtre || `${i.titre} ${i.categorie || ""} ${i.contenu}`.toLowerCase().includes(filtre.toLowerCase()));
   const f = (k) => (e) => setForm({ ...form, [k]: e.target.value });
 
@@ -82,7 +87,8 @@ export default function AdminTonaIA() {
 
       <div style={{ display: "flex", gap: 8, margin: "14px 0" }}>
         <button onClick={() => setOnglet("infos")} style={bouton(onglet === "infos" ? "#F5720C" : "#999")}>Informations ({infos.length})</button>
-        <button onClick={() => setOnglet("questions")} style={bouton(onglet === "questions" ? "#F5720C" : "#999")}>Questions sans réponse ({questions.length})</button>
+        <button onClick={() => setOnglet("questions")} style={bouton(onglet === "questions" ? "#F5720C" : "#999")}>Questions sans réponse ({sansReponse.length})</button>
+        <button onClick={() => setOnglet("toutes")} style={bouton(onglet === "toutes" ? "#F5720C" : "#999")}>Toutes les questions ({questions.length})</button>
       </div>
 
       {erreur && <p style={{ color: "#c00" }}>{erreur}</p>}
@@ -128,8 +134,8 @@ export default function AdminTonaIA() {
       {onglet === "questions" && (
         <>
           <p style={{ color: "#666", fontSize: 13 }}>Questions auxquelles Tona IA n'a pas pu répondre : c'est la liste des relevés à faire sur le terrain.</p>
-          {questions.length === 0 && <p style={{ color: "#888" }}>Aucune question en attente.</p>}
-          {questions.map((q) => (
+          {sansReponse.length === 0 && <p style={{ color: "#888" }}>Aucune question en attente.</p>}
+          {sansReponse.map((q) => (
             <div key={q.id} style={{ background: "#fff", border: "1px solid #eee", borderRadius: 10, padding: 12, marginBottom: 8 }}>
               <strong>{q.sujet_manquant || "Sujet non précisé"}</strong>
               <p style={{ margin: "6px 0", fontSize: 13 }}>« {q.question} »</p>
@@ -140,6 +146,29 @@ export default function AdminTonaIA() {
               </div>
             </div>
           ))}
+        </>
+      )}
+
+      {onglet === "toutes" && (
+        <>
+          <p style={{ color: "#666", fontSize: 13 }}>Aujourd'hui : <strong>{jour(1)}</strong> · 7 derniers jours : <strong>{jour(7)}</strong> · total affiché : <strong>{questions.length}</strong> (500 dernières).</p>
+          <input placeholder="Rechercher dans les questions et réponses…" value={rechQ} onChange={(e) => setRechQ(e.target.value)} style={champ} />
+          {toutesFiltrees.map((q) => (
+            <div key={q.id} style={{ background: "#fff", border: "1px solid #eee", borderRadius: 10, padding: 12, marginBottom: 8 }}>
+              <div style={{ display: "flex", justifyContent: "space-between", gap: 8 }}>
+                <strong style={{ fontSize: 14 }}>« {q.question} »</strong>
+                <span style={{ fontSize: 11, fontWeight: 700, color: q.repondue ? "#080" : "#c00", whiteSpace: "nowrap" }}>{q.repondue ? "Répondue" : "Sans réponse"}</span>
+              </div>
+              <p style={{ margin: "4px 0", fontSize: 11, color: "#888" }}>{new Date(q.created_at).toLocaleString("fr-FR")} · {q.user_id ? "Connecté" : "Visiteur"}{q.sujet_manquant ? ` · Manque : ${q.sujet_manquant}` : ""}</p>
+              {q.reponse && (
+                <>
+                  <button onClick={() => setOuvertes({ ...ouvertes, [q.id]: !ouvertes[q.id] })} style={{ background: "none", border: "none", color: "#F5720C", fontWeight: 700, cursor: "pointer", padding: 0, fontSize: 12 }}>{ouvertes[q.id] ? "Masquer la réponse" : "Voir la réponse"}</button>
+                  {ouvertes[q.id] && <p style={{ margin: "6px 0 0", fontSize: 13, whiteSpace: "pre-wrap", background: "#fafafa", padding: 8, borderRadius: 8 }}>{q.reponse}</p>}
+                </>
+              )}
+            </div>
+          ))}
+          {toutesFiltrees.length === 0 && <p style={{ color: "#888" }}>Aucune question.</p>}
         </>
       )}
     </div>
