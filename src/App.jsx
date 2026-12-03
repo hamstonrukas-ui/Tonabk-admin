@@ -17,6 +17,7 @@ import AdminLivraisons from "./admin/AdminLivraisons";
 import AdminNotifications from "./admin/AdminNotifications";
 import AdminTonaIA from "./admin/AdminTonaIA";
 import AdminReserve from "./admin/AdminReserve";
+import AdminMaliAuto from "./admin/AdminMaliAuto";
 import AdminMissions from "./admin/AdminMissions";
 import AdminNouveautes from "./admin/AdminNouveautes";
 import AdminLiens from "./admin/AdminLiens";
@@ -74,6 +75,7 @@ export default function App() {
           <Route path="kisakoshi" element={<SeulementAdmin><AdminKisakoshi /></SeulementAdmin>} />
           <Route path="statistiques" element={<SeulementAdmin><AdminAnalytics /></SeulementAdmin>} />
           <Route path="mes-missions" element={<AdminMesMissions />} />
+          <Route path="mali-auto" element={<SeulementAdmin><AdminMaliAuto /></SeulementAdmin>} />
           <Route path="reserve" element={<SeulementAdmin><AdminReserve /></SeulementAdmin>} />
           <Route path="tona-ia" element={<AdminTonaIA />} />
           <Route path="livraisons" element={<AdminLivraisons />} />
