@@ -4,6 +4,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { supabase } from "../lib/supabaseClient";
 import { API_URL } from "../lib/api";
+import ClassementBoutique from "./ClassementBoutique";
 
 const PAR_PAGE = 60;
 
@@ -22,7 +23,7 @@ async function fetchAvecDelai(url, options = {}, delaiMs = 20000) {
   }
 }
 
-export default function AdminClassement() {
+function ClassementCategorie() {
   const [categories, setCategories] = useState([]);
   const [categorieId, setCategorieId] = useState(null);
   const [sousCategories, setSousCategories] = useState([]);
@@ -250,8 +251,6 @@ export default function AdminClassement() {
 
   return (
     <div className="max-w-6xl space-y-4">
-      <h1 className="text-xl font-extrabold text-[#1B1B1B]">Classer les articles</h1>
-
       {/* Catégorie */}
       <div className="flex flex-wrap gap-2">
         {categories.map((c) => (
@@ -490,6 +489,23 @@ export default function AdminClassement() {
           Charger plus ({total - produits.length} restants)
         </button>
       )}
+    </div>
+  );
+}
+
+// Page « Classer les articles » : deux façons de ranger
+export default function AdminClassement() {
+  const [vue, setVue] = useState("boutique"); // boutique | categorie
+  const onglet = (actif) =>
+    `whitespace-nowrap text-sm font-semibold px-4 py-2 rounded-md ${actif ? "bg-brand text-white" : "bg-white text-[#1B1B1B] border border-gray-200"}`;
+  return (
+    <div className="max-w-6xl space-y-4">
+      <h1 className="text-xl font-extrabold text-[#1B1B1B]">Classer les articles</h1>
+      <div className="flex gap-2">
+        <button onClick={() => setVue("boutique")} className={onglet(vue === "boutique")}>Par boutique</button>
+        <button onClick={() => setVue("categorie")} className={onglet(vue === "categorie")}>Par catégorie</button>
+      </div>
+      {vue === "boutique" ? <ClassementBoutique /> : <ClassementCategorie />}
     </div>
   );
 }
