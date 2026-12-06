@@ -40,6 +40,8 @@ export default function ClassementBoutique() {
   const [enCours, setEnCours] = useState(false);
   const [message, setMessage] = useState("");
   const [erreur, setErreur] = useState("");
+  const [nouvelleCat, setNouvelleCat] = useState("");
+  const [changementCat, setChangementCat] = useState(false);
 
   useEffect(() => { const t = setTimeout(() => setQB(rechercheB.trim()), 400); return () => clearTimeout(t); }, [rechercheB]);
   useEffect(() => { const t = setTimeout(() => setQ(recherche.trim()), 400); return () => clearTimeout(t); }, [recherche]);
@@ -80,7 +82,7 @@ export default function ClassementBoutique() {
   }, [categorieId]);
 
   const choisirBoutique = (b) => {
-    setBoutique(b); setCategorieId(b.categorie_id || ""); setFiltre("tous");
+    setBoutique(b); setCategorieId(b.categorie_id || ""); setNouvelleCat(b.categorie_id || ""); setFiltre("tous");
     setRecherche(""); setSelection(new Set()); setMessage(""); setErreur("");
   };
 
@@ -134,6 +136,25 @@ export default function ClassementBoutique() {
     } finally { setEnCours(false); }
   };
 
+  const changerCategorieBoutique = async () => {
+    if (!nouvelleCat || nouvelleCat === boutique.categorie_id) return;
+    if (!window.confirm(`Mettre la boutique « ${boutique.nom} » dans la catégorie « ${nomCat(nouvelleCat)} » ? Tous ses articles apparaîtront dans cette catégorie.`)) return;
+    setChangementCat(true); setErreur(""); setMessage("");
+    try {
+      const r = await fetchAvecDelai(`${API_URL}/api/admin-classement/boutique/${boutique.id}/categorie`, {
+        method: "PUT", headers: await enTetes(), body: JSON.stringify({ categorie_id: nouvelleCat }),
+      });
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(r.status === 404 ? "Route introuvable : redéployez le backend." : d.error || "Échec du changement");
+      setBoutique((b) => ({ ...b, categorie_id: nouvelleCat }));
+      setBoutiques((l) => l.map((x) => (x.id === boutique.id ? { ...x, categorie_id: nouvelleCat } : x)));
+      setCategorieId(nouvelleCat);
+      setMessage(`Boutique déplacée dans « ${d.categorie_nom || nomCat(nouvelleCat)} ». Ses articles s'affichent maintenant dans cette catégorie.`);
+    } catch (e) {
+      setErreur(e.name === "AbortError" ? "Le serveur met trop de temps à répondre." : e.message);
+    } finally { setChangementCat(false); }
+  };
+
   const chip = (actif) => `whitespace-nowrap text-sm font-semibold px-3.5 py-1.5 rounded-full border ${actif ? "bg-brand text-white border-brand" : "bg-white text-[#1B1B1B] border-gray-200"}`;
   const select = "border border-gray-200 rounded-md px-3 py-2 text-sm bg-white w-full sm:w-64";
   const nomCat = (id) => categories.find((c) => c.id === id)?.nom;
@@ -165,6 +186,22 @@ export default function ClassementBoutique() {
         <button onClick={() => { setBoutique(null); setProduits([]); }} className="text-sm font-semibold text-brand">← Autre boutique</button>
         <h2 className="text-lg font-extrabold text-[#1B1B1B]">{boutique.nom}</h2>
         <span className="text-sm text-gray-500 ml-auto">{total} article(s)</span>
+      </div>
+
+      <div className="bg-white rounded-xl p-4 space-y-2">
+        <p className="text-sm text-gray-500">
+          Catégorie de la boutique : <strong className="text-[#1B1B1B]">{nomCat(boutique.categorie_id) || "aucune"}</strong>
+          {" "}— c'est elle qui décide où ses articles apparaissent dans l'application.
+        </p>
+        <div className="flex flex-col sm:flex-row gap-2">
+          <select value={nouvelleCat} onChange={(e) => setNouvelleCat(e.target.value)} className={select}>
+            <option value="">Choisir la bonne catégorie…</option>
+            {categories.map((c) => <option key={c.id} value={c.id}>{c.nom}</option>)}
+          </select>
+          <button onClick={changerCategorieBoutique} disabled={changementCat || !nouvelleCat || nouvelleCat === boutique.categorie_id} className="bg-brand text-white text-sm font-semibold rounded-md px-4 py-2 disabled:opacity-40">
+            {changementCat ? "..." : "Changer la catégorie de la boutique"}
+          </button>
+        </div>
       </div>
 
       <div className="flex items-center gap-2 flex-wrap">
