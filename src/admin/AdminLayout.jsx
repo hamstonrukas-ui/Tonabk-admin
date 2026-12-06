@@ -36,6 +36,7 @@ export default function AdminLayout() {
           <NavLink to="/soldes">Soldes</NavLink>
           <NavLink to="/nouveautes">Mali mupya</NavLink>
           {complet && <NavLink to="/mali-auto">Mali mupya auto</NavLink>}
+          {complet && <NavLink to="/soldes-auto">Soldes auto</NavLink>}
           {complet && <NavLink to="/colis">Colis à expédier</NavLink>}
           <NavLink to="/liens">Liens à partager</NavLink>
           <NavLink to="/guide-vocal">Guide vocal</NavLink>
