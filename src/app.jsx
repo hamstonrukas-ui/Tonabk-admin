@@ -1,4 +1,4 @@
-import { BrowserRouter, Routes, Route } from "react-router-dom";
+ import { BrowserRouter, Routes, Route } from "react-router-dom";
 import AdminLayout from "./admin/AdminLayout";
 import AdminDashboard from "./admin/AdminDashboard";
 import AdminBoutiques from "./admin/AdminBoutiques";
@@ -16,6 +16,7 @@ import AdminClassement from "./admin/AdminClassement";
 import AdminLivraisons from "./admin/AdminLivraisons";
 import AdminNotifications from "./admin/AdminNotifications";
 import AdminTonaIA from "./admin/AdminTonaIA";
+import AdminKisakoshiAuto from "./admin/AdminKisakoshiAuto";
 import AdminReserve from "./admin/AdminReserve";
 import AdminMaliAuto from "./admin/AdminMaliAuto";
 import AdminSoldesAuto from "./admin/AdminSoldesAuto";
@@ -78,6 +79,7 @@ export default function App() {
           <Route path="mes-missions" element={<AdminMesMissions />} />
           <Route path="mali-auto" element={<SeulementAdmin><AdminMaliAuto /></SeulementAdmin>} />
           <Route path="soldes-auto" element={<SeulementAdmin><AdminSoldesAuto /></SeulementAdmin>} />
+          <Route path="kisakoshi-auto" element={<SeulementAdmin><AdminKisakoshiAuto /></SeulementAdmin>} />
           <Route path="reserve" element={<SeulementAdmin><AdminReserve /></SeulementAdmin>} />
           <Route path="tona-ia" element={<AdminTonaIA />} />
           <Route path="livraisons" element={<AdminLivraisons />} />
