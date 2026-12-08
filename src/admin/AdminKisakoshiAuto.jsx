@@ -1,5 +1,5 @@
 // Kisakoshi automatique : réglages, recettes par genre (Femme, Homme…) et valises publiées aujourd'hui au nom de TonaBk.
-import { useEffect, useMemo, useState } from "react";
+import { Component, useEffect, useMemo, useState } from "react";
 import { supabase } from "../lib/supabaseClient";
 import { API_URL } from "../lib/api";
 
@@ -10,7 +10,7 @@ const bouton = (actif = true, plein = true, couleur = ORANGE) => ({
   border: `1px solid ${couleur}`, background: plein ? couleur : "#fff", color: plein ? "#fff" : couleur, opacity: actif ? 1 : 0.5,
 });
 const carte = { background: "#fff", border: "1px solid #eee", borderRadius: 10, padding: 14, marginBottom: 14 };
-const heureLocale = (ms) => new Date(ms + 2 * 3600e3).toISOString().slice(11, 16);
+const heureLocale = (ms) => { const t = Number(ms) + 2 * 3600e3; return Number.isFinite(t) ? new Date(t).toISOString().slice(11, 16) : "--:--"; };
 
 async function api(chemin, options = {}) {
   const { data: { session } } = await supabase.auth.getSession();
@@ -23,7 +23,7 @@ async function api(chemin, options = {}) {
 const GENRES = ["Femme", "Homme", "Enfant", "Mixte"];
 const recetteVide = () => ({ nom: "", genre: "Femme", actif: true, creneaux: [{ label: "", qte: 1, sous_categorie_ids: [] }] });
 
-export default function AdminKisakoshiAuto() {
+function PageKisakoshiAuto() {
   const [d, setD] = useState(null);
   const [cfg, setCfg] = useState(null);
   const [edition, setEdition] = useState(null); // recette en cours d'édition
@@ -32,7 +32,7 @@ export default function AdminKisakoshiAuto() {
   const [occupe, setOccupe] = useState(false);
 
   async function charger() {
-    try { const r = await api(""); setD(r); setCfg(r.config); } catch (e) { setMessage(e.message); }
+    try { const r = await api(""); setD({ ...r, recettes: r.recettes || [], arbre: r.arbre || [], planning: r.planning || [], journal: r.journal || [] }); setCfg(r.config); } catch (e) { setMessage(e.message); }
   }
   useEffect(() => { charger(); }, []);
 
@@ -42,10 +42,10 @@ export default function AdminKisakoshiAuto() {
     const enfants = new Map();
     for (const n of d.arbre) { const k = n.parent_id || "racine"; if (!enfants.has(k)) enfants.set(k, []); enfants.get(k).push(n); }
     const res = [];
-    const parcourir = (cle, niveau) => (enfants.get(cle) || []).sort((a, b) => a.nom.localeCompare(b.nom)).forEach((n) => { res.push({ ...n, niveau }); parcourir(n.id, niveau + 1); });
+    const parcourir = (cle, niveau) => (enfants.get(cle) || []).sort((a, b) => String(a.nom || "").localeCompare(String(b.nom || ""))).forEach((n) => { res.push({ ...n, niveau }); parcourir(n.id, niveau + 1); });
     const ids = new Set(d.arbre.map((n) => n.id));
     // racines : sans parent, ou dont le parent n'est pas dans la liste
-    for (const n of d.arbre.filter((x) => !x.parent_id || !ids.has(x.parent_id)).sort((a, b) => a.nom.localeCompare(b.nom))) { res.push({ ...n, niveau: 0 }); parcourir(n.id, 1); }
+    for (const n of d.arbre.filter((x) => !x.parent_id || !ids.has(x.parent_id)).sort((a, b) => String(a.nom || "").localeCompare(String(b.nom || "")))) { res.push({ ...n, niveau: 0 }); parcourir(n.id, 1); }
     return res;
   }, [d]);
   const nomRubrique = (id) => d?.arbre.find((n) => n.id === id)?.nom || "?";
@@ -125,7 +125,7 @@ export default function AdminKisakoshiAuto() {
               <button style={bouton(!occupe, false, "#c62828")} disabled={occupe} onClick={() => window.confirm("Supprimer cette recette ?") && exec(() => api(`/recettes/${r.id}`, { method: "DELETE" }))}>Supprimer</button>
             </div>
             <div style={{ fontSize: 12, color: "#555", marginTop: 4 }}>
-              {r.creneaux.map((c) => `${c.qte > 1 ? c.qte + " × " : ""}${c.label} (${c.sous_categorie_ids.length} rubrique${c.sous_categorie_ids.length > 1 ? "s" : ""})`).join("  +  ")}
+              {(r.creneaux || []).map((c) => `${c.qte > 1 ? c.qte + " × " : ""}${c.label} (${(c.sous_categorie_ids || []).length} rubrique${(c.sous_categorie_ids || []).length > 1 ? "s" : ""})`).join("  +  ")}
             </div>
           </div>
         ))}
@@ -141,16 +141,16 @@ export default function AdminKisakoshiAuto() {
                 <div style={{ display: "flex", gap: 8, alignItems: "flex-end", flexWrap: "wrap" }}>
                   <label style={{ fontSize: 12 }}>Article<br /><input style={{ ...champ, width: 170 }} placeholder="ex. Sac à main" value={c.label} onChange={(e) => majCreneau(i, { label: e.target.value })} /></label>
                   <label style={{ fontSize: 12 }}>Quantité<br /><input type="number" min={1} max={5} style={{ ...champ, width: 64 }} value={c.qte} onChange={(e) => majCreneau(i, { qte: e.target.value })} /></label>
-                  <button style={bouton(true, false)} onClick={() => setOuvert(ouvert === i ? null : i)}>Rubriques ({c.sous_categorie_ids.length}) {ouvert === i ? "▲" : "▼"}</button>
+                  <button style={bouton(true, false)} onClick={() => setOuvert(ouvert === i ? null : i)}>Rubriques ({(c.sous_categorie_ids || []).length}) {ouvert === i ? "▲" : "▼"}</button>
                   {edition.creneaux.length > 1 && <button style={bouton(true, false, "#c62828")} onClick={() => { setEdition({ ...edition, creneaux: edition.creneaux.filter((_, k) => k !== i) }); setOuvert(null); }}>Retirer</button>}
                 </div>
-                {c.sous_categorie_ids.length > 0 && <div style={{ fontSize: 11, color: "#666", marginTop: 6 }}>{c.sous_categorie_ids.map(nomRubrique).join(", ")}</div>}
+                {(c.sous_categorie_ids || []).length > 0 && <div style={{ fontSize: 11, color: "#666", marginTop: 6 }}>{c.sous_categorie_ids.map(nomRubrique).join(", ")}</div>}
                 {ouvert === i && (
                   <div style={{ maxHeight: 240, overflow: "auto", border: "1px solid #eee", borderRadius: 6, marginTop: 8, padding: 6 }}>
                     <p style={{ margin: "0 0 6px", fontSize: 11, color: "#888" }}>Cocher une rubrique inclut toutes ses sous-rubriques.</p>
                     {lignes.map((n) => (
                       <label key={n.id} style={{ display: "block", fontSize: 13, padding: "3px 0", paddingLeft: n.niveau * 16 }}>
-                        <input type="checkbox" checked={c.sous_categorie_ids.includes(n.id)} onChange={() => basculerRubrique(i, n.id)} /> {n.nom}
+                        <input type="checkbox" checked={c.sous_categorie_ids.includes(n.id)} onChange={() => basculerRubrique(i, n.id)} /> {n.nom || "(sans nom)"}
                       </label>
                     ))}
                   </div>
@@ -183,4 +183,26 @@ export default function AdminKisakoshiAuto() {
       </div>
     </div>
   );
+}
+
+// Si un souci survient, on affiche le message au lieu d'une page blanche
+class Garde extends Component {
+  state = { erreur: null };
+  static getDerivedStateFromError(erreur) { return { erreur }; }
+  render() {
+    if (this.state.erreur) {
+      return (
+        <div style={{ padding: 16 }}>
+          <h3>Kisakoshi automatique — erreur d'affichage</h3>
+          <p style={{ color: "#c62828", fontSize: 13, wordBreak: "break-word" }}>{String(this.state.erreur?.message || this.state.erreur)}</p>
+          <button style={bouton()} onClick={() => this.setState({ erreur: null })}>Réessayer</button>
+        </div>
+      );
+    }
+    return this.props.children;
+  }
+}
+
+export default function AdminKisakoshiAuto() {
+  return <Garde><PageKisakoshiAuto /></Garde>;
 }
