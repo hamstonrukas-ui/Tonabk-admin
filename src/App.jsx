@@ -83,7 +83,7 @@ export default function App() {
           <Route path="soldes-auto" element={<SeulementAdmin><AdminSoldesAuto /></SeulementAdmin>} />
           <Route path="kisakoshi-auto" element={<SeulementAdmin><AdminKisakoshiAuto /></SeulementAdmin>} />
           <Route path="prix-gros" element={<SeulementAdmin><AdminPrixGros /></SeulementAdmin>} />
-          <Route path="styles" element={<SeulementAdmin><AdminStyles /></SeulementAdmin>} />
+          <Route path="styles" element={<AdminStyles />} />
           <Route path="reserve" element={<SeulementAdmin><AdminReserve /></SeulementAdmin>} />
           <Route path="tona-ia" element={<AdminTonaIA />} />
           <Route path="livraisons" element={<AdminLivraisons />} />
