@@ -53,9 +53,13 @@ export default function AdminAideVideos() {
     setOccupe(true);
     try {
       const type = fichier.type || "video/mp4";
+      // On lit d'abord le fichier en mémoire : sur Android, un fichier venu de WhatsApp/Gmail/Drive peut devenir illisible pendant l'envoi.
+      let donnees;
+      try { donnees = new Blob([await fichier.arrayBuffer()], { type }); }
+      catch { throw new Error("Impossible de lire ce fichier. Enregistrez-le d'abord dans « Téléchargements » du téléphone, puis choisissez-le depuis là."); }
       const { path, token, url } = await api("/upload-url", { method: "POST", body: JSON.stringify({ type }) });
-      const { error: errUp } = await supabase.storage.from("aide-videos").uploadToSignedUrl(path, token, fichier, { contentType: type });
-      if (errUp) throw new Error(`Envoi impossible : ${errUp.message}`);
+      const { error: errUp } = await supabase.storage.from("aide-videos").uploadToSignedUrl(path, token, donnees, { contentType: type });
+      if (errUp) throw new Error(`Envoi impossible : ${errUp.message}. Vérifiez votre connexion, puis réessayez (de préférence en Wi-Fi).`);
       await api("/", { method: "POST", body: JSON.stringify({ page_id: page, titre, url, ordre: (liste || []).filter((v) => v.page_id === page).length }) });
       setTitre(""); setFichier(null); setInfo("✅ Vidéo ajoutée : elle apparaît déjà sur le site");
       await charger();
