@@ -43,6 +43,7 @@ export default function AdminLayout() {
           {complet && <NavLink to="/colis">Colis à expédier</NavLink>}
           <NavLink to="/liens">Liens à partager</NavLink>
           <NavLink to="/guide-vocal">Guide vocal</NavLink>
+          <NavLink to="/aide-videos">Vidéos d'aide</NavLink>
           {complet && <NavLink to="/kisakoshi">Kisakoshi</NavLink>}
           {complet && <NavLink to="/recuperation">Récupération</NavLink>}
           {complet && <NavLink to="/notifications">Notifications</NavLink>}
