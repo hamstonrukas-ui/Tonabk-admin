@@ -49,10 +49,13 @@ export default function AdminAideVideos() {
     if (!page) return setErreur("Choisissez la page où la vidéo doit apparaître");
     if (!titre.trim()) return setErreur("Donnez un titre à la vidéo");
     if (!fichier) return setErreur("Choisissez la vidéo");
+    if (fichier.size > 50 * 1048576) return setErreur("Vidéo trop lourde (50 Mo maximum)");
     setOccupe(true);
     try {
-      const fd = new FormData(); fd.append("fichier", fichier);
-      const { url } = await api("/upload", { method: "POST", body: fd });
+      const type = fichier.type || "video/mp4";
+      const { path, token, url } = await api("/upload-url", { method: "POST", body: JSON.stringify({ type }) });
+      const { error: errUp } = await supabase.storage.from("aide-videos").uploadToSignedUrl(path, token, fichier, { contentType: type });
+      if (errUp) throw new Error(`Envoi impossible : ${errUp.message}`);
       await api("/", { method: "POST", body: JSON.stringify({ page_id: page, titre, url, ordre: (liste || []).filter((v) => v.page_id === page).length }) });
       setTitre(""); setFichier(null); setInfo("✅ Vidéo ajoutée : elle apparaît déjà sur le site");
       await charger();
@@ -73,7 +76,7 @@ export default function AdminAideVideos() {
       <h2 style={{ marginTop: 0 }}>Vidéos d'aide</h2>
       <p style={{ fontSize: 13, color: "#666" }}>
         Sur chaque page du site, un bouton « Aide ▶ » est visible. S'il y a une vidéo pour cette page, elle y est proposée.
-        Conseil : 20 à 45 secondes, une seule action par vidéo, 40 Mo maximum (MP4).
+        Conseil : 20 à 45 secondes, une seule action par vidéo, 50 Mo maximum (MP4).
       </p>
       {erreur && <p style={{ color: "#c00", fontWeight: 600 }}>{erreur}</p>}
       {info && <p style={{ color: "#16a34a", fontWeight: 600 }}>{info}</p>}
