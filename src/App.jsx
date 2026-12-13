@@ -18,6 +18,7 @@ import AdminNotifications from "./admin/AdminNotifications";
 import AdminTonaIA from "./admin/AdminTonaIA";
 import AdminKisakoshiAuto from "./admin/AdminKisakoshiAuto";
 import AdminPrixGros from "./admin/AdminPrixGros";
+import AdminReductions from "./admin/AdminReductions";
 import AdminStyles from "./admin/AdminStyles";
 import AdminAideVideos from "./admin/AdminAideVideos";
 import AdminReserve from "./admin/AdminReserve";
@@ -84,6 +85,7 @@ export default function App() {
           <Route path="soldes-auto" element={<SeulementAdmin><AdminSoldesAuto /></SeulementAdmin>} />
           <Route path="kisakoshi-auto" element={<SeulementAdmin><AdminKisakoshiAuto /></SeulementAdmin>} />
           <Route path="prix-gros" element={<SeulementAdmin><AdminPrixGros /></SeulementAdmin>} />
+          <Route path="reductions" element={<SeulementAdmin><AdminReductions /></SeulementAdmin>} />
           <Route path="styles" element={<AdminStyles />} />
           <Route path="aide-videos" element={<AdminAideVideos />} />
           <Route path="reserve" element={<SeulementAdmin><AdminReserve /></SeulementAdmin>} />
