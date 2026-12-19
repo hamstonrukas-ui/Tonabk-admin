@@ -172,6 +172,30 @@ export default function AdminToutesBoutiques() {
       )
     : filtrees;
 
+  const [limEtat, setLimEtat] = useState({}); // id -> "en_cours" | "ok" | erreur
+  const [limSaisie, setLimSaisie] = useState({}); // id -> nombre tapé
+  const augmenter = async (b, n) => {
+    n = Math.floor(Number(n));
+    if (!(n >= 1)) return;
+    setLimEtat((x) => ({ ...x, [b.id]: "en_cours" }));
+    try {
+      const { data: { session } } = await supabase.auth.getSession();
+      const res = await fetchAvecDelai(`${API_URL}/api/boutiques/admin/${b.id}/limite-photos`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${session?.access_token}` },
+        body: JSON.stringify({ ajouter: n }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(res.status === 404 ? "Route introuvable : redéployez le backend." : data.error || `Erreur ${res.status}`);
+      setBoutiques((prev) => prev.map((x) => (x.id === b.id ? { ...x, photo_limite_gratuite: data.photo_limite_gratuite } : x)));
+      setLimSaisie((x) => { const m = { ...x }; delete m[b.id]; return m; });
+      setLimEtat((x) => ({ ...x, [b.id]: "ok" }));
+      setTimeout(() => setLimEtat((x) => (x[b.id] === "ok" ? { ...x, [b.id]: undefined } : x)), 2500);
+    } catch (err) {
+      setLimEtat((x) => ({ ...x, [b.id]: err.name === "AbortError" ? "Le serveur met trop de temps à répondre." : err.message }));
+    }
+  };
+
   const enregistrer = async (b) => {
     const valeur = (saisies[b.id] ?? b.specialite ?? "").trim();
     setEtat((x) => ({ ...x, [b.id]: "en_cours" }));
@@ -247,7 +271,7 @@ export default function AdminToutesBoutiques() {
       {vue === "liste" && (
         <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
           {filtrees.map((b) => (
-            <div key={b.id} style={{ display: "flex", alignItems: "center", gap: 12, background: "#fff", padding: 12, borderRadius: 8 }}>
+            <div key={b.id} style={{ display: "flex", alignItems: "center", gap: 12, background: "#fff", padding: 12, borderRadius: 8, flexWrap: "wrap" }}>
               <Pastille b={b} />
               <div style={{ flex: 1 }}>
                 <strong>{b.nom}</strong> {b.certifiee && "✔"}
@@ -259,6 +283,27 @@ export default function AdminToutesBoutiques() {
               <Link to={`/boutiques/${b.id}/produits`} style={{ background: "#F5720C", color: "#fff", padding: "6px 10px", borderRadius: 6, textDecoration: "none", fontSize: 13 }}>
                 Gérer les produits
               </Link>
+              {complet && b.photo_limite_gratuite != null && (() => {
+                const e = limEtat[b.id];
+                const pleine = (b.photos_utilisees || 0) >= b.photo_limite_gratuite;
+                const btn = { background: "#fff", color: "#F5720C", border: "1px solid #F5720C", borderRadius: 6, padding: "4px 10px", fontSize: 12, fontWeight: 600, cursor: "pointer" };
+                return (
+                  <div style={{ flexBasis: "100%", borderTop: "1px solid #eee", paddingTop: 8, display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
+                    <span style={{ fontSize: 12, fontWeight: 700, color: pleine ? "#c00" : "#444" }}>
+                      📷 {b.photos_utilisees || 0} / {b.photo_limite_gratuite} photos{pleine ? " — limite atteinte" : ""}
+                    </span>
+                    {[50, 100, 500].map((n) => (
+                      <button key={n} disabled={e === "en_cours"} onClick={() => augmenter(b, n)} style={btn}>+{n}</button>
+                    ))}
+                    <input type="number" min="1" inputMode="numeric" placeholder="Autre" value={limSaisie[b.id] ?? ""}
+                      onChange={(ev) => setLimSaisie((x) => ({ ...x, [b.id]: ev.target.value }))}
+                      style={{ width: 70, padding: 4, borderRadius: 6, border: "1px solid #ddd", fontSize: 12 }} />
+                    <button disabled={e === "en_cours" || !(Number(limSaisie[b.id]) >= 1)} onClick={() => augmenter(b, limSaisie[b.id])} style={{ ...btn, opacity: Number(limSaisie[b.id]) >= 1 ? 1 : 0.4 }}>Ajouter</button>
+                    {e === "ok" && <span style={{ color: "#2E7D32", fontSize: 12 }}>✓ Limite augmentée</span>}
+                    {e && e !== "ok" && e !== "en_cours" && <span style={{ color: "red", fontSize: 12 }}>{e}</span>}
+                  </div>
+                );
+              })()}
             </div>
           ))}
           {filtrees.length === 0 && <p style={{ color: "#999" }}>Aucune boutique trouvée</p>}
